@@ -1,12 +1,12 @@
 # simple.gg
 
-Roblox RIVALS script using the supplied Milenium UI library. Gameplay features are limited to ragebot, rapid fire/fire-rate controls, and local cosmetic overrides. Menu appearance, keybinds, and configuration controls are included.
+Roblox RIVALS script using the best UI Lib that sleepyhub uses😯
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/ryanonthehub/simple.gg/refs/heads/main/simple.gg.luau"))()
 ```
 
-Start in a fresh Roblox session when switching from another full script. **Right Shift** opens or closes the menu. Ragebot defaults to **RightAlt**; other feature binds are under **Settings → Keybinds**.
+Right shift to open :)
 
 - **Ragebot:** the supplied readable source's gun camera packet, random-radius/behind-target positioning, equipped-item slot handling, and katana/chainsaw deflection checks, integrated with target filters, player lists, gun/melee plans, and request diagnostics.
 - **Fire rate:** optional local cooldown multiplier, shared with ragebot timing. Actual firing rate remains subject to the game's server limits.
