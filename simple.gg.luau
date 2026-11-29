@@ -1,7 +1,7 @@
 -- simple.gg | Milenium UI | Ragebot, fire rate and local cosmetic overrides
 -- Milenium UI credit: @finobe. Gameplay modules adapted from the supplied JewHub baseline.
 
--- Ragebot gun packet and positioning adapted from the user-supplied source credited to Srilangish.
+-- Ragebot attacks restored from JewHub; equipped-item compatibility and velocity cleanup adapted from the supplied Srilangish source.
 
 local function createMileniumUI(library)
     local Input=game:GetService("UserInputService")
@@ -14,7 +14,7 @@ local function createMileniumUI(library)
     local palettes={Rose={226,120,152},Ocean={70,165,255},Violet={155,150,219},Emerald={55,210,150},Amber={255,185,65},Midnight={19,0,255}}
     local appearance={theme="Violet",accent={155,150,219},startHidden=false}
     local layout={
-        {"Ragebot",{"Main","Targeting","Positioning","Firing"}},
+        {"Ragebot",{"Main","Targeting","Firing"}},
         {"Fire rate",{"Main"}},
         {"Skins",{"Changer"}},
         {"Settings",{"Configs","Appearance","Keybinds","Session"}},
@@ -25,8 +25,6 @@ local function createMileniumUI(library)
         ["Rage Players"]={"Ragebot","Targeting","Right","Player lists"},
         ["Rage Timing"]={"Ragebot","Firing","Left","Firing cadence"},
         ["Rage Status"]={"Ragebot","Firing","Right","Status"},
-        ["Rage Positioning"]={"Ragebot","Positioning","Left","Near-target position"},
-        ["Rage Bounds"]={"Ragebot","Positioning","Right","Position limits"},
         ["Fire Rate"]={"Fire rate","Main","Left","Rapid fire"},
         ["Fire Rate Status"]={"Fire rate","Main","Right","Fire-rate status"},
         ["Skin Changer"]={"Skins","Changer","Left","Cosmetic selection"},
@@ -38,7 +36,7 @@ local function createMileniumUI(library)
         Session={"Settings","Session","Left","Session"},
     }
     local weaponRoute={"Ragebot","Main","Right","Weapon selection"}
-    local flagRoutes={RB_preferred=weaponRoute,RB_meleeAttack=weaponRoute,RB_gunPacket=weaponRoute,RB_autoSwitch=weaponRoute,RB_autoReload=weaponRoute,RB_interval=weaponRoute}
+    local flagRoutes={RB_preferred=weaponRoute,RB_meleeAttack=weaponRoute,RB_autoSwitch=weaponRoute,RB_autoReload=weaponRoute,RB_interval=weaponRoute}
     local function identifier(options)
         serial+=1
         return options.Flag or "SH_UI_"..serial
@@ -320,9 +318,8 @@ end
 
 
 
--- Gun camera packet and near-target movement adapted from the readable ragebot
--- supplied by the user, credited in that file to Srilangish.
--- Target lists, scheduling, config validation and cleanup are simple.gg integration.
+-- simple.gg ragebot: restored JewHub attack envelope, hitbox selection and clear offsets.
+-- Equipped-item fallback and velocity restoration adapted from the supplied Srilangish source.
 local function parseRagePlayers(text)
     assert(type(text)=="string" and #text<=2000,"Player lists must contain at most 2000 characters")
     local result={ids={},names={}}
@@ -370,38 +367,14 @@ end
 
 local function rageAttackDelay(state,item,multiplier)
     multiplier=math.max(1,tonumber(multiplier) or 1)
-    local requested=math.max(0.0005,state.intervalMs/1000)/multiplier
+    local requested=math.max(0.05,state.intervalMs/1000)/multiplier
     local info=item and item.Info
     local cooldown=info and info.ShootCooldown
     if state.respectCooldown and type(cooldown)=="number" and cooldown==cooldown and cooldown>=0 and cooldown<=60 then
         -- Info.ShootCooldown is already adjusted by the existing rapid-fire feature.
         requested=math.max(requested,cooldown)
     end
-    return math.max(0.0005,requested)
-end
-
-local function ragePositionAllowed(state,point,target)
-    if state.limitHeight and (point.Y<state.minBoundsY or point.Y>state.maxBoundsY) then return false end
-    return (point-target).Magnitude<=state.maxPositionDistance
-end
-
-local function validateRageSourceSettings(saved,result)
-    result.gunPacket=saved.gunPacket==nil and "Legacy" or saved.gunPacket
-    assert(result.gunPacket=="Source" or result.gunPacket=="Legacy","Invalid gun packet format")
-    result.positionMode=saved.positionMode==nil and "Clear offsets" or saved.positionMode
-    assert(result.positionMode=="Random radius" or result.positionMode=="Behind target" or result.positionMode=="Clear offsets","Invalid near-target positioning mode")
-    result.limitHeight=saved.limitHeight==nil or saved.limitHeight==true
-    assert(saved.limitHeight==nil or type(saved.limitHeight)=="boolean","Invalid position-height toggle")
-    for key,spec in pairs({minRadius={3,0.5,25},maxRadius={8,0.5,25},minHeight={-1,-10,10},maxHeight={3,-10,10},
-        behindDistance={5,0.5,25},minBoundsY={0,-1000,1000},maxBoundsY={200,-1000,2000},maxPositionDistance={25,1,50}}) do
-        local value=saved[key]==nil and spec[1] or saved[key]
-        assert(type(value)=="number" and value==value and value>=spec[2] and value<=spec[3],"Invalid ragebot position setting: "..key)
-        result[key]=value
-    end
-    assert(result.minRadius<=result.maxRadius,"Minimum radius exceeds maximum radius")
-    assert(result.minHeight<=result.maxHeight,"Minimum offset height exceeds maximum offset height")
-    assert(result.minBoundsY<=result.maxBoundsY,"Minimum arena height exceeds maximum arena height")
-    return result
+    return math.max(0.01,requested)
 end
 
 local function validateRageEnhancements(saved,result)
@@ -425,8 +398,14 @@ local function validateRageEnhancements(saved,result)
     return result
 end
 
+local function isSourceRagePreset(saved)
+    return saved.gunPacket=="Source" or saved.positionMode=="Random radius" or saved.positionMode=="Behind target"
+        or (type(saved.intervalMs)=="number" and saved.intervalMs>=0.5 and saved.intervalMs<20)
+end
+
 local function validateRageConfig(saved)
     assert(type(saved) == "table", "Ragebot settings are missing.")
+    local fromSource=isSourceRagePreset(saved)
     local result = {}
     for _, key in { "enabled", "holdV", "teamCheck", "wallCheck", "autoSwitch", "autoReload", "snapCamera" } do
         assert(type(saved[key]) == "boolean", "Invalid ragebot setting: " .. key)
@@ -447,17 +426,22 @@ local function validateRageConfig(saved)
     result.settleMs,result.holdMs=0,0
     result.meleeAttack=saved.meleeAttack==nil and "Light" or saved.meleeAttack
     assert(result.meleeAttack=="Light" or result.meleeAttack=="Heavy","Invalid melee attack mode.")
-    for key, bounds in { range = { 10, 2000 }, intervalMs = { 0.5, 1000 } } do
+    for key, bounds in { range = { 10, 2000 }, intervalMs = { fromSource and 0.5 or 20, 1000 } } do
         local value = saved[key]
         assert(type(value) == "number" and value == value and value >= bounds[1]
             and value <= bounds[2], "Invalid ragebot setting: " .. key)
-        result[key] = value
+        result[key] = key=="intervalMs" and (fromSource and value<50 and 100 or math.max(50,value)) or value
     end
     assert(saved.part == "Head" or saved.part == "Body" or saved.part == "Random", "Invalid ragebot hit part.")
     assert(saved.priority == "Distance" or saved.priority == "Health" or saved.priority == "Flagged" or saved.priority == "Crosshair", "Invalid ragebot target priority.")
     assert(saved.preferred == "Primary" or saved.preferred == "Secondary" or saved.preferred == "Melee", "Invalid preferred weapon.")
     result.part, result.priority, result.preferred = saved.part, saved.priority, saved.preferred
-    return validateRageSourceSettings(saved,validateRageEnhancements(saved,result))
+    validateRageEnhancements(saved,result)
+    if fromSource then
+        result.respectCooldown=true
+        if result.range==500 then result.range=2000 end
+    end
+    return result
 end
 
 local function installRagebot(window, Rayfield, player)
@@ -467,12 +451,11 @@ local function installRagebot(window, Rayfield, player)
     local Input = game:GetService("UserInputService")
     local state = { enabled = false, holdV = false, teamCheck = true, wallCheck = false,
         pointBlank = true, skipDeflect = true, sticky = true, settleMs = 0, holdMs = 0, meleeDispatch = "Planned UseItem", meleeAttack = "Light",
-        autoSwitch = true, autoReload = true, snapCamera = false, range = 500,
-        intervalMs = 0.5, part = "Head", priority = "Distance", preferred = "Primary",
-        respectCooldown=false,limitFOV=false,prioritizeList=true,onlyPriority=false,notifyPriority=false,
-        scanMs=100,reactionMs=0,fovRadius=300,shotsPerBurst=1,burstPauseMs=0,priorityList="",ignoreList="",
-        gunPacket="Source",positionMode="Random radius",minRadius=3,maxRadius=8,minHeight=-1,maxHeight=3,
-        behindDistance=5,limitHeight=true,minBoundsY=0,maxBoundsY=200,maxPositionDistance=25 }
+        autoSwitch = true, autoReload = true, snapCamera = false, range = 2000,
+        intervalMs = 100, part = "Head", priority = "Distance", preferred = "Primary",
+        respectCooldown=true,limitFOV=false,prioritizeList=true,onlyPriority=false,notifyPriority=false,
+        scanMs=100,reactionMs=30,fovRadius=300,shotsPerBurst=1,burstPauseMs=0,priorityList="",ignoreList="" }
+    local defaults=table.clone(state)
     local tab = window:CreateTab("Ragebot", 4483362458)
     local label = tab:CreateLabel("Loading weapon controller…")
     local widgets, connections, patches = {}, {}, {}
@@ -480,15 +463,12 @@ local function installRagebot(window, Rayfield, player)
     local playerTab=window:CreateTab("Rage Players",4483362458)
     local timingTab=window:CreateTab("Rage Timing",4483362458)
     local statusTab=window:CreateTab("Rage Status",4483362458)
-    local positionTab=window:CreateTab("Rage Positioning",4483362458)
-    local boundsTab=window:CreateTab("Rage Bounds",4483362458)
     local diagnosticLabel=statusTab:CreateLabel("No requests sent.")
     local lists={priority=parseRagePlayers(state.priorityList),ignored=parseRagePlayers(state.ignoreList)}
     local targetReadyAt,burstCount,burstTotal,lastPriorityNotice=0,0,0,-math.huge
     local burstItem,burstTarget
     local lastDiagnostics
     local alive, ready = true, false
-    local applyingConfig=false
     local targetPlayer, targetPart, shootingItem, shootingAction
     local fighterController, mechanics
     local featurePack
@@ -546,15 +526,12 @@ local function installRagebot(window, Rayfield, player)
     end
     local function applySettings(normalized)
         widgets.enabled:Set(false)
-        applyingConfig=true
         for key,value in pairs(normalized) do
             if key~="enabled" then
-                local isDropdown=key=="part" or key=="priority" or key=="preferred" or key=="meleeAttack"
-                    or key=="meleeDispatch" or key=="gunPacket" or key=="positionMode"
+                local isDropdown=key=="part" or key=="priority" or key=="preferred" or key=="meleeAttack" or key=="meleeDispatch"
                 if widgets[key] then widgets[key]:Set(isDropdown and {value} or value) else state[key]=value end
             end
         end
-        applyingConfig=false
         widgets.enabled:Set(normalized.enabled)
     end
     local function toggle(name, key)
@@ -583,7 +560,6 @@ local function installRagebot(window, Rayfield, player)
     toggle("Point-blank attacks (near-target position)", "pointBlank")
     toggle("Keep target until invalid", "sticky")
     dropdown("Target part", "part", { "Head", "Body", "Random" })
-    dropdown("Gun packet format", "gunPacket", { "Source", "Legacy" })
     dropdown("Target priority", "priority", { "Distance", "Health", "Crosshair" })
     dropdown("Preferred weapon slot", "preferred", { "Primary", "Secondary", "Melee" })
     dropdown("Melee attack", "meleeAttack", { "Light", "Heavy" })
@@ -605,13 +581,13 @@ local function installRagebot(window, Rayfield, player)
     toggle("Auto reload", "autoReload")
     toggle("Ignore teammates / allies", "teamCheck")
     toggle("Check line of sight", "wallCheck")
-    toggle("Skip deflecting katana / chainsaw", "skipDeflect")
+    toggle("Skip deflecting katana", "skipDeflect")
     toggle("Snap camera to target", "snapCamera")
     widgets.range = tab:CreateSlider({ Name = "Maximum target distance", Range = { 10, 2000 },
         Increment = 10, Suffix = "studs", CurrentValue = state.range, Flag = "RB_range",
         Callback = function(value) state.range = value end })
-    widgets.intervalMs = tab:CreateSlider({ Name = "Minimum firing interval", Range = { 0.5, 1000 },
-        Increment = 0.5, Suffix = "ms", CurrentValue = state.intervalMs, Flag = "RB_interval",
+    widgets.intervalMs = tab:CreateSlider({ Name = "Minimum firing interval", Range = { 50, 1000 },
+        Increment = 10, Suffix = "ms", CurrentValue = state.intervalMs, Flag = "RB_interval",
         Callback = function(value) state.intervalMs = value end })
     tab:CreateLabel("Choose a weapon and target settings. Assign a key beside Enable ragebot; V is the optional extra hold condition.")
     tab:CreateLabel("Speed multiplier: Fire rate → Main → Rapid fire.")
@@ -623,39 +599,9 @@ local function installRagebot(window, Rayfield, player)
     local function optionNumber(where,name,key,low,high,step,suffix)
         widgets[key]=where:CreateSlider({Name=name,Flag="RB_"..key,Range={low,high},Increment=step,
             Suffix=suffix or "",CurrentValue=state[key],Callback=function(value)
-                state[key]=value
-                local partner=({minRadius="maxRadius",maxRadius="minRadius",minHeight="maxHeight",maxHeight="minHeight",minBoundsY="maxBoundsY",maxBoundsY="minBoundsY"})[key]
-                if not applyingConfig and partner and ((key:sub(1,3)=="min" and value>state[partner]) or (key:sub(1,3)=="max" and value<state[partner])) then
-                    if widgets[partner] then widgets[partner]:Set(value) else state[partner]=value end
-                end
-                restorePosition() clearTarget() nextAttackAt=0
+                state[key]=value restorePosition() clearTarget() nextAttackAt=0
             end})
     end
-    widgets.positionMode=positionTab:CreateDropdown({Name="Near-target positioning",Options={"Random radius","Behind target","Clear offsets"},
-        CurrentOption={state.positionMode},Flag="RB_positionMode",MultipleOptions=false,Callback=function(value)
-            state.positionMode=type(value)=="table" and value[1] or value
-            restorePosition() clearTarget() nextAttackAt=0
-        end})
-    optionNumber(positionTab,"Minimum radius","minRadius",0.5,25,0.5,"studs")
-    optionNumber(positionTab,"Maximum radius","maxRadius",0.5,25,0.5,"studs")
-    optionNumber(positionTab,"Minimum height offset","minHeight",-10,10,0.5,"studs")
-    optionNumber(positionTab,"Maximum height offset","maxHeight",-10,10,0.5,"studs")
-    optionNumber(positionTab,"Behind-target distance","behindDistance",0.5,25,0.5,"studs")
-    positionTab:CreateLabel("Source positioning changes your root only for the attack. Position and velocities restore before the next rendered frame.")
-    optionToggle(boundsTab,"Limit attack position height","limitHeight")
-    optionNumber(boundsTab,"Minimum arena height","minBoundsY",-1000,1000,1,"studs")
-    optionNumber(boundsTab,"Maximum arena height","maxBoundsY",-1000,2000,1,"studs")
-    optionNumber(boundsTab,"Maximum offset from target","maxPositionDistance",1,50,1,"studs")
-    boundsTab:CreateLabel("Bounds apply to Random radius and Behind target. If no clear in-bounds position exists, no attack is sent.")
-    tab:CreateButton({Name="Apply source gun preset",Callback=function()
-        local preset=validateRageConfig(state)
-        for key,value in pairs({gunPacket="Source",preferred="Primary",part="Head",pointBlank=true,positionMode="Random radius",
-            minRadius=3,maxRadius=8,minHeight=-1,maxHeight=3,behindDistance=5,limitHeight=true,minBoundsY=0,maxBoundsY=200,
-            maxPositionDistance=25,range=500,intervalMs=0.5,respectCooldown=false,reactionMs=0,shotsPerBurst=1,burstPauseMs=0,
-            skipDeflect=true,snapCamera=false}) do preset[key]=value end
-        applySettings(validateRageConfig(preset))
-        Rayfield:Notify({Title="Source gun preset",Content="Applied the supplied camera packet, positioning and firing interval. Ragebot stays in its current enabled/off state.",Duration=6})
-    end})
     optionToggle(targetTab,"Limit targeting to FOV","limitFOV")
     optionNumber(targetTab,"Targeting FOV radius","fovRadius",20,1000,10,"px")
     optionNumber(targetTab,"Target scan interval","scanMs",25,500,25,"ms")
@@ -717,8 +663,13 @@ local function installRagebot(window, Rayfield, player)
     optionToggle(timingTab,"Use weapon firing cooldown","respectCooldown")
     optionNumber(timingTab,"Requests per burst","shotsPerBurst",1,5,1,"")
     optionNumber(timingTab,"Pause after each burst","burstPauseMs",0,2000,25,"ms")
+    tab:CreateButton({Name="Restore ragebot defaults",Callback=function()
+        local saved=table.clone(defaults)
+        saved.enabled=state.enabled
+        applySettings(validateRageConfig(saved))
+        Rayfield:Notify({Title="Ragebot settings",Content="Restored targeting, weapon and firing defaults.",Duration=5})
+    end})
     timingTab:CreateLabel("Requests remain limited to one per Heartbeat. Burst pauses and weapon cooldowns share the same scheduler; requests are not confirmed hits.")
-    timingTab:CreateLabel("The source interval is 0.5 ms with weapon cooldown pacing off. Roblox frame rate and the server determine the resulting firing rate.")
     statusTab:CreateLabel("The on-screen status toggle is here. Counters report requests sent locally, not damage accepted by the server.")
 
 
@@ -754,19 +705,19 @@ local function installRagebot(window, Rayfield, player)
         end
         local function getPart(character)
             local names = state.part == "Body" and { "HitboxBody", "PhysicalHitboxBody", "UpperTorso", "Torso", "HumanoidRootPart", "HRP" }
-                or (state.gunPacket=="Source" and state.preferred~="Melee" and {"Head","PhysicalHitboxHead","HitboxHead","HitboxHeadSmall"}
-                    or { "PhysicalHitboxHead", "HitboxHead", "HitboxHeadSmall", "Head" })
+                or { "PhysicalHitboxHead", "HitboxHead", "HitboxHeadSmall", "Head" }
             for _, name in names do
                 local part = character:FindFirstChild(name, true)
                 if part and part:IsA("BasePart") then return part end
             end
         end
         local function fighterFor(other)
-            if other == player then return fighterController.LocalFighter end
+            if other==player and fighterController.LocalFighter then return fighterController.LocalFighter end
             if type(fighterController.GetFighter) == "function" then
                 local fighter = fighterController:GetFighter(other)
                 if fighter then return fighter end
             end
+            if other == player then return fighterController.LocalFighter end
             for _,fighter in pairs(fighterController.Objects or {}) do
                 if fighter.Player==other then return fighter end
             end
@@ -805,15 +756,11 @@ local function installRagebot(window, Rayfield, player)
             local character = other.Character
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
             if not humanoid or humanoid.Health <= 0 or immune(other, character) then return end
-            local otherFighter=fighterFor(other)
-            if otherFighter then
-                if otherFighter.Entity and type(otherFighter.Entity.IsAlive)=="function" and not otherFighter.Entity:IsAlive() then return end
-                if type(otherFighter.Get)=="function" and otherFighter:Get("IsSpectating")==true then return end
-            end
             if state.skipDeflect then
+                local otherFighter = fighterFor(other)
                 local equipped = otherFighter and otherFighter.EquippedItem
                 local model = equipped and equipped.ViewModel
-                if model and (model.Name == "Katana" or model.Name == "Chainsaw") and type(equipped._attack_cooldown) == "number"
+                if model and model.Name == "Katana" and type(equipped._attack_cooldown) == "number"
                     and equipped._attack_cooldown > tick() then return end
             end
             local root, part = getRoot(character), getPart(character)
@@ -920,29 +867,6 @@ local function installRagebot(window, Rayfield, player)
             local root=getRoot(other.Character)
             if not root then return end
             local params=exclusions(other)
-            if state.positionMode~="Clear offsets" then
-                local function valid(point)
-                    if not ragePositionAllowed(state,point,root.Position) then return end
-                    local segment=point-part.Position
-                    if segment.Magnitude>0.001 and not workspace:Raycast(part.Position,segment,params) then
-                        return CFrame.lookAt(point,part.Position)*CFrame.Angles(math.rad(180),0,0)
-                    end
-                end
-                if state.positionMode=="Random radius" then
-                    for _=1,5 do
-                        local angle=math.random()*math.pi*2
-                        local radius=state.minRadius+math.random()*(state.maxRadius-state.minRadius)
-                        local height=state.minHeight+math.random()*(state.maxHeight-state.minHeight)
-                        local pose=valid(root.Position+Vector3.new(math.cos(angle)*radius,height,math.sin(angle)*radius))
-                        if pose then return pose end
-                    end
-                else
-                    local pose=valid(root.CFrame:PointToWorldSpace(Vector3.new(0,0,state.behindDistance)))
-                    if pose then return pose end
-                end
-                -- Validate the source's fallback as well as the requested offset.
-                return valid(root.Position+Vector3.new(0,2,2))
-            end
             for _,offset in {Vector3.new(0,1,2),Vector3.new(0,1,-2),Vector3.new(2,1,0),Vector3.new(-2,1,0),Vector3.new(0,3,0)} do
                 local point=(root.CFrame*CFrame.new(offset)).Position
                 local segment=point-part.Position
@@ -971,15 +895,11 @@ local function installRagebot(window, Rayfield, player)
             hit[utf8.char(0)]=utility:EncodeCFrame(CFrame.lookAt(origin,part.Position))
             hit[utf8.char(1)]=utility:EncodeCFrame(cf)
             hit[utf8.char(2)]=part
-            local aimedPos=part.Position
-            if not melee and state.gunPacket=="Source" then
-                aimedPos+=Vector3.new((math.random()-0.5)*0.1,(math.random()-0.5)*0.1,(math.random()-0.5)*0.1)
-            end
-            hit[utf8.char(3)]=utility:EncodeCFrame(cf:ToObjectSpace(CFrame.new(aimedPos)))
-            if not melee and state.gunPacket=="Legacy" and item.Name=="Revolver" then hit[utf8.char(4)]=true end
+            hit[utf8.char(3)]=utility:EncodeCFrame(cf:ToObjectSpace(CFrame.new(part.Position)))
+            if not melee and item.Name=="Revolver" then hit[utf8.char(4)]=true end
             local payload={[utf8.char(1)]=hit}
             if melee then payload[utf8.char(2)]=meta
-            elseif state.gunPacket=="Legacy" and (item.IsRaycast==true or (item.Info and item.Info.IsRaycast==true)) then payload[utf8.char(2)]=true end
+            elseif item.IsRaycast==true or (item.Info and item.Info.IsRaycast==true) then payload[utf8.char(2)]=true end
             return {item=item,other=other,part=part,pose=pose,origin=origin,payload=payload,
                 objectID=objectID,action=action,melee=melee,heavy=heavy}
         end
@@ -1100,7 +1020,7 @@ local function installRagebot(window, Rayfield, player)
             if sinceLabel>=0.2 then
                 sinceLabel=0
                 local text=message.." | Point-blank: "..(state.pointBlank and "ON" or "OFF")
-                    .." | LOS: "..(state.wallCheck and "ON" or "OFF").." | source-2"
+                    .." | LOS: "..(state.wallCheck and "ON" or "OFF").." | rage-fix-3"
                 if text~=lastLabel then lastLabel=text label:Set(text) end
                 local info=string.format("Requests: %d | Completed bursts: %d\nTarget: %s | Next request: %.2fs\n%s",
                     sentCount,burstTotal,targetPlayer and targetPlayer.Name or "none",math.max(0,nextAttackAt-now()),message)
@@ -1126,18 +1046,24 @@ local function installRagebot(window, Rayfield, player)
     function api:getDiagnostics()
         return {status=message,sent=sentCount,acceptedMelee=0,settling=false,holding=false,
             directMelee=directMeleeCount,meleeDispatch="Planned UseItem",pointBlank=state.pointBlank,
-            wallCheck=state.wallCheck,revision="source-2",gunPacket=state.gunPacket,positionMode=state.positionMode,
-            nextAttackAt=nextAttackAt,enabled=state.enabled,target=targetPlayer and targetPlayer.Name or nil,burstCount=burstCount,completedBursts=burstTotal}
+            wallCheck=state.wallCheck,revision="rage-fix-3",nextAttackAt=nextAttackAt,enabled=state.enabled,target=targetPlayer and targetPlayer.Name or nil,burstCount=burstCount,completedBursts=burstTotal}
     end
     function api:isActive() return alive and ready and state.enabled and targetPart ~= nil end
     function api:hasShotOverride() return self:isActive() and (shootingItem ~= nil or pendingAttack~=nil) end
     function api:export() return validateRageConfig(state) end
     function api:prepare(saved)
         local normalized = validateRageConfig(saved)
-        return function()applySettings(normalized)end
+        local migrated=isSourceRagePreset(saved)
+        return function()
+            applySettings(normalized)
+            if migrated then
+                Rayfield:Notify({Title="Ragebot settings",Content="Updated the saved source preset to restored firing settings. Save the config to retain this update.",Duration=6})
+            end
+        end
     end
     return cleanup, api
 end
+
 
 
 local function installSkinChanger(window, Rayfield, player, dependencies)
