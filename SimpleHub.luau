@@ -879,7 +879,7 @@ local function installRagebot(window, Rayfield, player)
             end
             -- The supplied source exposes LocalFighter.EquippedItem/EquipItem but
             -- does not require an Items array. Reassert that slot once per second.
-            if not desired and next(items)==nil then
+            if not desired and items[1]==nil and items[2]==nil and items[3]==nil then
                 if equipFighter~=fighter or requestedSlot~=preferred or time-lastEquip>=1 then
                     assert(type(fighter.EquipItem)=="function","Local fighter EquipItem is missing.")
                     fighter:EquipItem(preferred)
