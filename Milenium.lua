@@ -1,4 +1,4 @@
--- SimpleHub compatibility fixes; original Milenium credit retained below.
+-- simple.gg compatibility fixes; original Milenium credit retained below.
 --[[
 
     Milenium Library
@@ -153,7 +153,7 @@
 
     library.__index = library
 
-    -- SimpleHub uses its own optional config store; no font files are required.
+    -- simple.gg uses its own optional config store; no font files are required.
     local flags = library.flags
     local config_flags = library.config_flags
     local notifications = library.notifications
