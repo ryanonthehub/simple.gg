@@ -27,7 +27,7 @@ Existing configs retain their saved settings and use the legacy packet/positioni
 - `Milenium.lua`: the user-supplied Milenium library, credited to **@finobe**, with compatibility fixes for this integration. Uses built-in Roblox fonts; includes bounded scrolling cosmetic lists, synchronized toggle state, committed text inputs, and listener cleanup.
 - `JewHub-Source.luau`: a byte-for-byte snapshot of the existing JewHub script, retained as a source backup. It is not loaded by simple.gg.
 
-Gameplay modules are adapted from the supplied [JewHub source](https://github.com/ryanonthehub/JewHub). The supplied [Unnamed Enhancements reference](https://raw.githubusercontent.com/SemiLike/Unnamed-Enhancemets/refs/heads/main/Unnamed%20Enhancements.txt) keeps its core logic in custom VM bytecode. Readable settings informed the earlier JewHub improvements; its obfuscated VM and loader are not included or executed here.
+
 
 The gun packet and random/behind-target positioning are adapted from the user-supplied `RAGEBOT__Keyless___Open_Source_.txt`, credited in its footer to **Srilangish**. This is a direct adaptation of readable code into simple.gg's controls and lifecycle.
 
