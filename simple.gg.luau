@@ -274,7 +274,7 @@ local function createMileniumUI(library)
     end
     function ui:CreateWindow()
         assert(not nativeWindow,"simple.gg window already exists")
-        nativeWindow=library:window({name="simple.gg",suffix="",game_info="Roblox RIVALS",size=UDim2.fromOffset(1000,700)})
+        nativeWindow=library:window({name="simple.gg",suffix=" 🔮",game_info="Roblox RIVALS",size=UDim2.fromOffset(1000,700)})
         for _,entry in ipairs(layout)do
             local nativePages=table.pack(nativeWindow:tab({name=entry[1],tabs=entry[2]}))
             pages[entry[1]]={}
