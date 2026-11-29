@@ -1,6 +1,7 @@
 # simple.gg
 
 Roblox RIVALS script using the best UI Lib that sleepyhub uses😯
+Also used AI for bottom cos im a lazy bum
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/ryanonthehub/simple.gg/refs/heads/main/simple.gg.luau"))()
