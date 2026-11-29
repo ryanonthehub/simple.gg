@@ -289,9 +289,9 @@ local function createMileniumUI(library)
             library:update_theme("accent",value)
         end})
         ui.hiddenControl=makeGroup("Startup"):CreateToggle({Name="Start with menu hidden",Flag="UI_StartHidden",CurrentValue=false,Callback=function(value)appearance.startHidden=value end})
-        makeGroup("Keybinds"):CreateLabel("Click a key field to bind it; Escape clears it. Right-click for Toggle or Hold. K shows/hides the menu.")
+        makeGroup("Keybinds"):CreateLabel("Click a key field to bind it; Escape clears it. Right-click for Toggle or Hold. Right Shift shows/hides the menu.")
         library:connection(Input.InputBegan,function(input,processed)
-            if not processed and not Input:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.K then toggleMenu(not ui:IsVisible())end
+            if not processed and not Input:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.RightShift then toggleMenu(not ui:IsVisible())end
         end)
         library:connection(Run.Heartbeat,function()
             if ui.destroyed then return end
@@ -1670,7 +1670,7 @@ local success,startupError=xpcall(function()
     local session=window:CreateTab("Session")
     local status=session:CreateLabel("Starting SimpleHub…")
     session:CreateButton({Name="Unload SimpleHub",Callback=cleanup})
-    session:CreateLabel("K opens/closes the menu. Feature keys are under Settings → Keybinds. Ragebot defaults to RightAlt.")
+    session:CreateLabel("Right Shift opens/closes the menu. Feature keys are under Settings → Keybinds. Ragebot defaults to RightAlt.")
     local rateAPI,rageAPI,skinAPI
     local function install(name,callback)
         status:Set("Loading "..name.."…")

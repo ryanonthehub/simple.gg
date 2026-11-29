@@ -6,7 +6,7 @@ Roblox RIVALS script using the supplied Milenium UI library. Gameplay features a
 loadstring(game:HttpGet("https://raw.githubusercontent.com/ryanonthehub/simplehub/refs/heads/main/SimpleHub.luau"))()
 ```
 
-Start in a fresh Roblox session when switching from another full script. **K** opens or closes the menu. Ragebot defaults to **RightAlt**; other feature binds are under **Settings → Keybinds**.
+Start in a fresh Roblox session when switching from another full script. **Right Shift** opens or closes the menu. Ragebot defaults to **RightAlt**; other feature binds are under **Settings → Keybinds**.
 
 - **Ragebot:** weapon selection, gun/melee plans, target filters, priority/ignore lists, reaction delay, cooldown/burst timing, and request diagnostics.
 - **Fire rate:** optional local cooldown multiplier, shared with ragebot timing. Actual firing rate remains subject to the game's server limits.
