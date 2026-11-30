@@ -1,6 +1,4 @@
--- Enhanced Obsidian edition: player priorities, targeting controls, firing cadence,
--- ragebot diagnostics, crosshair pulse and local colour correction.
--- Independently implemented from readable Unnamed Enhancements settings.
+
 -- No reference VM, bytecode or loader is executed by this script.
 -- JewHub 
 -- Open Source For Skids :)
