@@ -1,7 +1,8 @@
--- simple.gg | Milenium UI | Ragebot, fire rate and local cosmetic overrides
--- Milenium UI credit: @finobe. Gameplay modules adapted from the supplied JewHub baseline.
+-- simple.gg 
+-- woohoo we ballin with this one
+-- Not detected btw
+--Milenium library best
 
--- Ragebot attacks restored from JewHub; equipped-item compatibility and velocity cleanup adapted from the supplied Srilangish source.
 
 local function createMileniumUI(library)
     local Input=game:GetService("UserInputService")
