@@ -1184,7 +1184,16 @@ local function installSkinChanger(window, Rayfield, player, dependencies)
         local function localItem(item)
             return item and item.ClientFighter and item.ClientFighter.Player == player
         end
-        local function rewriteReference(reference, selected, weapon, replaceName)
+        -- Some catalog entries have a display name distinct from their model name.
+        -- Adapted from boysDontCry's resolveViewModelName, without its custom assets.
+        local function modelName(selected, weapon)
+            local skin = selected.skin
+            if not skin then return weapon end
+            if type(skin.ViewModelName) == "string" and skin.ViewModelName ~= "" then return skin.ViewModelName end
+            if type(skin.Name) == "string" and skin.Name ~= "" then return skin.Name end
+            return weapon
+        end
+        local function rewriteReference(reference, selected, weapon, replaceName, fallback)
             assert(type(reference) == "table", "Unexpected weapon reference format.")
             -- Copy only the branches being changed, leaving replicated data untouched.
             local copy = table.clone(reference)
@@ -1196,7 +1205,7 @@ local function installSkinChanger(window, Rayfield, player, dependencies)
             if selected.skin ~= nil then
                 local field=key=="Data" and "Skin" or skinKey
                 data[field]=selected.skin and table.clone(selected.skin) or nil
-                if replaceName then data[key=="Data" and "Name" or nameKey]=selected.skin and selected.skin.Name or weapon end
+                if replaceName then data[key=="Data" and "Name" or nameKey]=fallback and weapon or modelName(selected, weapon) end
             end
             for _,kind in { "Wrap", "Charm", "Finisher" } do
                 if selected[kind]~=nil then
@@ -1205,6 +1214,18 @@ local function installSkinChanger(window, Rayfield, player, dependencies)
                 end
             end
             return copy
+        end
+        local function constructModel(construct, reference, selected, weapon, ...)
+            local result = table.pack(pcall(construct, rewriteReference(reference, selected, weapon, true), ...))
+            if not result[1] and selected.skin and modelName(selected, weapon) ~= weapon then
+                -- Retry once with the base class, retaining the cosmetic payload.
+                result = table.pack(pcall(construct, rewriteReference(reference, selected, weapon, true, true), ...))
+                if result[1] then
+                    status:Set(weapon .. ": skin model unavailable; using its base model. Cosmetic data retained.")
+                end
+            end
+            if not result[1] then error(result[2], 0) end
+            return table.unpack(result, 2, result.n)
         end
         patch(playerData, "GetWeaponData", function(original)
             return function(self, weapon, ...)
@@ -1227,7 +1248,9 @@ local function installSkinChanger(window, Rayfield, player, dependencies)
                 local previous = constructingWeapon
                 constructingWeapon = self.Name
                 local result = table.pack(pcall(function(...)
-                    return original(self, rewriteReference(reference, selected, self.Name, true), ...)
+                    return constructModel(function(rewritten, ...)
+                        return original(self, rewritten, ...)
+                    end, reference, selected, self.Name, ...)
                 end, ...))
                 constructingWeapon = previous
                 if not result[1] then error(result[2], 0) end
@@ -1238,6 +1261,11 @@ local function installSkinChanger(window, Rayfield, player, dependencies)
             return function(reference, item, ...)
                 local weapon = constructingWeapon or (item and item.Name)
                 local selected = localItem(item) and selection(weapon)
+                if selected and not constructingWeapon then
+                    return constructModel(function(rewritten, ...)
+                        return original(rewritten, item, ...)
+                    end, reference, selected, weapon, ...)
+                end
                 if selected then reference = rewriteReference(reference, selected, weapon, false) end
                 return original(reference, item, ...)
             end
