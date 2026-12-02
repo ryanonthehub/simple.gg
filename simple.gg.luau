@@ -321,6 +321,20 @@ end
 
 -- simple.gg ragebot: restored JewHub attack envelope, hitbox selection and clear offsets.
 -- Equipped-item fallback and velocity restoration adapted from the supplied Srilangish source.
+-- Gun aim frames, hit offset, item metadata and quick-shot pacing adapted from Oahtware:
+-- https://github.com/noahwashere-stack/oaht/blob/main/Oahtware.lua
+local function rageItemName(item)
+    return item.Name or (item.Info and item.Info.Name)
+end
+
+local function rageItemObjectID(item)
+    if type(item.Get)=="function" then
+        local id=item:Get("ObjectID")
+        if id~=nil then return id end
+    end
+    return item.ObjectId
+end
+
 local function parseRagePlayers(text)
     assert(type(text)=="string" and #text<=2000,"Player lists must contain at most 2000 characters")
     local result={ids={},names={}}
@@ -371,6 +385,10 @@ local function rageAttackDelay(state,item,multiplier)
     local requested=math.max(0.05,state.intervalMs/1000)/multiplier
     local info=item and item.Info
     local cooldown=info and info.ShootCooldown
+    if item and rageItemName(item)=="Revolver" and info and type(info.QuickShotCooldown)=="number"
+        and info.QuickShotCooldown==info.QuickShotCooldown and info.QuickShotCooldown>=0 and info.QuickShotCooldown<=60 then
+        cooldown=info.QuickShotCooldown
+    end
     if state.respectCooldown and type(cooldown)=="number" and cooldown==cooldown and cooldown>=0 and cooldown<=60 then
         -- Info.ShootCooldown is already adjusted by the existing rapid-fire feature.
         requested=math.max(requested,cooldown)
@@ -882,7 +900,7 @@ local function installRagebot(window, Rayfield, player)
             local pose=root.CFrame
             if state.pointBlank then pose=choosePose(other,part) end
             if not pose then return nil,"No clear near-target attack position" end
-            local objectID=item:Get("ObjectID")
+            local objectID=rageItemObjectID(item)
             if objectID==nil then return nil,"Equipped item has no ObjectID" end
             local meta=melee and animations[kind] or nil
             if melee and meta==nil then return nil,"Melee animation enum is unavailable: "..kind end
@@ -892,11 +910,13 @@ local function installRagebot(window, Rayfield, player)
             local origin=pose.Position
             if (part.Position-origin).Magnitude<0.001 then return nil,"Attack origin is too close to the target center" end
             local hit={}
-            hit[utf8.char(0)]=utility:EncodeCFrame(CFrame.lookAt(origin,part.Position))
-            hit[utf8.char(1)]=utility:EncodeCFrame(cf)
+            local aim=CFrame.lookAt(origin,part.Position)
+            hit[utf8.char(0)]=utility:EncodeCFrame(aim)
+            hit[utf8.char(1)]=utility:EncodeCFrame(melee and cf or aim)
             hit[utf8.char(2)]=part
-            hit[utf8.char(3)]=utility:EncodeCFrame(cf:ToObjectSpace(CFrame.new(part.Position)))
-            if not melee and item.Name=="Revolver" then hit[utf8.char(4)]=true end
+            hit[utf8.char(3)]=utility:EncodeCFrame(melee and cf:ToObjectSpace(CFrame.new(part.Position)) or CFrame.new(0.43,0.25,0.42))
+            -- The source's ShootEncoded wrapper retains these flags for fan-fired raycast guns.
+            if not melee and rageItemName(item)=="Revolver" then hit[utf8.char(4)]=true end
             local payload={[utf8.char(1)]=hit}
             if melee then payload[utf8.char(2)]=meta
             elseif item.IsRaycast==true or (item.Info and item.Info.IsRaycast==true) then payload[utf8.char(2)]=true end
@@ -966,7 +986,7 @@ local function installRagebot(window, Rayfield, player)
             end
             if not melee and ammo(item,"Ammo")==0 then
                 if state.autoReload and (ammo(item,"AmmoReserve") or 0)>0 and time-lastReload>=0.75 then
-                    local id=item:Get("ObjectID")
+                    local id=rageItemObjectID(item)
                     local reloadKind=enumValue("Reload")
                     if id~=nil and actions.reload~=nil and reloadKind~=nil then
                         useItem:FireServer(id,actions.reload,{[utf8.char(1)]=reloadKind,[utf8.char(2)]=reloadKind},nil)
@@ -1020,7 +1040,7 @@ local function installRagebot(window, Rayfield, player)
             if sinceLabel>=0.2 then
                 sinceLabel=0
                 local text=message.." | Point-blank: "..(state.pointBlank and "ON" or "OFF")
-                    .." | LOS: "..(state.wallCheck and "ON" or "OFF").." | startup-fix-4"
+                    .." | LOS: "..(state.wallCheck and "ON" or "OFF").." | oaht-gun-5"
                 if text~=lastLabel then lastLabel=text label:Set(text) end
                 local info=string.format("Requests: %d | Completed bursts: %d\nTarget: %s | Next request: %.2fs\n%s",
                     sentCount,burstTotal,targetPlayer and targetPlayer.Name or "none",math.max(0,nextAttackAt-now()),message)
@@ -1046,7 +1066,7 @@ local function installRagebot(window, Rayfield, player)
     function api:getDiagnostics()
         return {status=message,sent=sentCount,acceptedMelee=0,settling=false,holding=false,
             directMelee=directMeleeCount,meleeDispatch="Planned UseItem",pointBlank=state.pointBlank,
-            wallCheck=state.wallCheck,revision="startup-fix-4",nextAttackAt=nextAttackAt,enabled=state.enabled,target=targetPlayer and targetPlayer.Name or nil,burstCount=burstCount,completedBursts=burstTotal}
+            wallCheck=state.wallCheck,revision="oaht-gun-5",nextAttackAt=nextAttackAt,enabled=state.enabled,target=targetPlayer and targetPlayer.Name or nil,burstCount=burstCount,completedBursts=burstTotal}
     end
     function api:isActive() return alive and ready and state.enabled and targetPart ~= nil end
     function api:hasShotOverride() return self:isActive() and (shootingItem ~= nil or pendingAttack~=nil) end
