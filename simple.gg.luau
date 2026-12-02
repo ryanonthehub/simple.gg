@@ -1,6 +1,6 @@
--- simple.gg 
+-- simple.gg
 -- woohoo we ballin with this one
--- Not detected btw
+-- Anticheat compatibility is unverified.
 --Milenium library best
 
 
@@ -451,7 +451,7 @@ local function installRagebot(window, Rayfield, player)
     local RunService = game:GetService("RunService")
     local Input = game:GetService("UserInputService")
     local state = { enabled = false, holdV = false, teamCheck = true, wallCheck = false,
-        pointBlank = true, skipDeflect = true, sticky = true, settleMs = 0, holdMs = 0, meleeDispatch = "Planned UseItem", meleeAttack = "Light",
+        pointBlank = false, skipDeflect = true, sticky = true, settleMs = 0, holdMs = 0, meleeDispatch = "Planned UseItem", meleeAttack = "Light",
         autoSwitch = true, autoReload = true, snapCamera = false, range = 2000,
         intervalMs = 100, part = "Head", priority = "Distance", preferred = "Primary",
         respectCooldown=true,limitFOV=false,prioritizeList=true,onlyPriority=false,notifyPriority=false,
@@ -569,14 +569,13 @@ local function installRagebot(window, Rayfield, player)
         widgets.preferred:Set({"Melee"})
         widgets.meleeAttack:Set({"Light"})
         widgets.part:Set({"Head"})
-        widgets.pointBlank:Set(true)
+        widgets.pointBlank:Set(false)
         widgets.snapCamera:Set(false)
         widgets.wallCheck:Set(false)
         widgets.holdV:Set(false)
         widgets.sticky:Set(true)
         widgets.intervalMs:Set(50)
-        widgets.enabled:Set(true)
-        Rayfield:Notify({Title="Ragebot preset",Content="Separate melee/gun plans; early render restoration; no camera hold. Change Preferred weapon slot for guns. Sends are not confirmed hits.",Duration=8})
+        Rayfield:Notify({Title="Ragebot preset",Content="Melee preset applied. Ragebot and point-blank movement remain off; enable combat manually. Sends are not confirmed hits.",Duration=8})
     end})
     toggle("Switch guns when empty", "autoSwitch")
     toggle("Auto reload", "autoReload")
@@ -1021,7 +1020,7 @@ local function installRagebot(window, Rayfield, player)
             if sinceLabel>=0.2 then
                 sinceLabel=0
                 local text=message.." | Point-blank: "..(state.pointBlank and "ON" or "OFF")
-                    .." | LOS: "..(state.wallCheck and "ON" or "OFF").." | rage-fix-3"
+                    .." | LOS: "..(state.wallCheck and "ON" or "OFF").." | startup-fix-4"
                 if text~=lastLabel then lastLabel=text label:Set(text) end
                 local info=string.format("Requests: %d | Completed bursts: %d\nTarget: %s | Next request: %.2fs\n%s",
                     sentCount,burstTotal,targetPlayer and targetPlayer.Name or "none",math.max(0,nextAttackAt-now()),message)
@@ -1047,13 +1046,17 @@ local function installRagebot(window, Rayfield, player)
     function api:getDiagnostics()
         return {status=message,sent=sentCount,acceptedMelee=0,settling=false,holding=false,
             directMelee=directMeleeCount,meleeDispatch="Planned UseItem",pointBlank=state.pointBlank,
-            wallCheck=state.wallCheck,revision="rage-fix-3",nextAttackAt=nextAttackAt,enabled=state.enabled,target=targetPlayer and targetPlayer.Name or nil,burstCount=burstCount,completedBursts=burstTotal}
+            wallCheck=state.wallCheck,revision="startup-fix-4",nextAttackAt=nextAttackAt,enabled=state.enabled,target=targetPlayer and targetPlayer.Name or nil,burstCount=burstCount,completedBursts=burstTotal}
     end
     function api:isActive() return alive and ready and state.enabled and targetPart ~= nil end
     function api:hasShotOverride() return self:isActive() and (shootingItem ~= nil or pendingAttack~=nil) end
     function api:export() return validateRageConfig(state) end
-    function api:prepare(saved)
+    function api:prepare(saved,options)
         local normalized = validateRageConfig(saved)
+        if options and options.manualCombat then
+            normalized.enabled=false
+            normalized.pointBlank=false
+        end
         local migrated=isSourceRagePreset(saved)
         return function()
             applySettings(normalized)
@@ -1393,7 +1396,7 @@ local function installFireRate(window,ui,player)
     local records=setmetatable({},{__mode="k"})
     local fields={"ShootCooldown","QuickShotCooldown","BurstCooldown","ShootBurstCooldown"}
     local itemLibrary,gun,fighter
-    local originalStart,wrapper
+    local hookRecord
     local patchedCount=0
     local function load(root,names)
         for _,name in ipairs(names)do root=root and root:FindFirstChild(name)end
@@ -1413,13 +1416,50 @@ local function installFireRate(window,ui,player)
         table.clear(records)
         patchedCount=0
     end
+    local function detachHook()
+        local record=hookRecord
+        hookRecord=nil
+        if not record then return end
+        -- Other code may retain this wrapper after replacing the gun method.
+        record.active=false
+        if gun and gun.StartShooting==record.wrapper then gun.StartShooting=record.original end
+    end
+    local function attachHook()
+        if hookRecord or not gun or type(gun.StartShooting)~="function"then return end
+        local record={original=gun.StartShooting,active=true}
+        record.wrapper=function(self,...)
+            if not record.active or not alive or not state.rapidFire then return record.original(self,...)end
+            local localFighter=fighter and ((fighter.GetFighter and fighter:GetFighter(player)) or fighter.LocalFighter)
+            local owner=self.ClientFighter
+            local localItem=(localFighter and localFighter.EquippedItem==self) or (owner and (owner.Player==player or owner.IsLocalPlayer==true))
+            if not localItem or type(self.Info)~="table"then return record.original(self,...)end
+            local info=self.Info
+            local saved={}
+            for _,key in ipairs(fields)do
+                if type(info[key])=="number"then
+                    local original=records[info] and records[info][key]
+                    local adjusted=math.max(0.001,(original and original.original or info[key])/state.rapidMultiplier)
+                    saved[key]={before=info[key],adjusted=adjusted}
+                    info[key]=adjusted
+                end
+            end
+            local result=table.pack(pcall(record.original,self,...))
+            for key,record in pairs(saved)do if info[key]==record.adjusted then info[key]=record.before end end
+            if not result[1]then error(result[2],0)end
+            return table.unpack(result,2,result.n)
+        end
+        hookRecord=record
+        gun.StartShooting=record.wrapper
+    end
     local function refresh()
         if not alive then return end
         if not state.rapidFire then
+            detachHook()
             restore()
-            status:Set("Rapid fire off. Local weapon cooldown overrides are disabled.")
+            status:Set("Rapid fire off. Local cooldown overrides and the simple.gg firing hook are disabled.")
             return
         end
+        attachHook()
         local count=0
         for _,item in pairs(itemLibrary and itemLibrary.Items or {})do
             if type(item)=="table"then
@@ -1439,31 +1479,7 @@ local function installFireRate(window,ui,player)
         end
         patchedCount=count
         status:Set(string.format("Multiplier: %.1fx | Cooldown fields: %d | Native gun hook: %s\nLocal fire-rate changes remain subject to server limits.",
-            state.rapidMultiplier,count,wrapper and "ready" or "unavailable"))
-    end
-    if gun and type(gun.StartShooting)=="function"then
-        originalStart=gun.StartShooting
-        wrapper=function(self,...)
-            local localFighter=fighter and ((fighter.GetFighter and fighter:GetFighter(player)) or fighter.LocalFighter)
-            local owner=self.ClientFighter
-            local localItem=(localFighter and localFighter.EquippedItem==self) or (owner and (owner.Player==player or owner.IsLocalPlayer==true))
-            if not alive or not state.rapidFire or not localItem or type(self.Info)~="table"then return originalStart(self,...)end
-            local info=self.Info
-            local saved={}
-            for _,key in ipairs(fields)do
-                if type(info[key])=="number"then
-                    local original=records[info] and records[info][key]
-                    local adjusted=math.max(0.001,(original and original.original or info[key])/state.rapidMultiplier)
-                    saved[key]={before=info[key],adjusted=adjusted}
-                    info[key]=adjusted
-                end
-            end
-            local result=table.pack(pcall(originalStart,self,...))
-            for key,record in pairs(saved)do if info[key]==record.adjusted then info[key]=record.before end end
-            if not result[1]then error(result[2],0)end
-            return table.unpack(result,2,result.n)
-        end
-        gun.StartShooting=wrapper
+            state.rapidMultiplier,count,hookRecord and "ready" or "unavailable"))
     end
     local enabled=tab:CreateToggle({Name="Enable rapid fire",Flag="RF_Enabled",CurrentValue=false,Callback=function(value)state.rapidFire=value refresh()end})
     local multiplier=tab:CreateSlider({Name="Fire-rate multiplier",Flag="RF_Multiplier",Range={1,10},Increment=0.5,Suffix="x",CurrentValue=2,Callback=function(value)
@@ -1480,19 +1496,19 @@ local function installFireRate(window,ui,player)
     function api:qualifies(_,part)return part~=nil end
     function api:onShot()end
     function api:export()return {enabled=state.rapidFire,multiplier=state.rapidMultiplier}end
-    function api:prepare(saved)
+    function api:prepare(saved,options)
         assert(type(saved)=="table" and type(saved.enabled)=="boolean","Invalid rapid-fire config")
         assert(type(saved.multiplier)=="number" and saved.multiplier==saved.multiplier and saved.multiplier>=1 and saved.multiplier<=10
             and ((saved.multiplier-1)*2)%1==0,"Invalid fire-rate multiplier")
-        local on,value=saved.enabled,saved.multiplier
+        local on,value=saved.enabled and not (options and options.manualCombat),saved.multiplier
         return function()enabled:Set(false) multiplier:Set(value) enabled:Set(on)end
     end
-    function api:getDiagnostics()return {fields=patchedCount,hook=wrapper~=nil}end
+    function api:getDiagnostics()return {fields=patchedCount,hook=hookRecord~=nil}end
     local function cleanup()
         if not alive then return end
         alive=false state.rapidFire=false connection:Disconnect()
+        detachHook()
         restore()
-        if gun and wrapper and gun.StartShooting==wrapper then gun.StartShooting=originalStart end
     end
     refresh()
     return cleanup,api
@@ -1720,6 +1736,7 @@ local success,startupError=xpcall(function()
     local status=session:CreateLabel("Starting simple.gg…")
     session:CreateButton({Name="Unload simple.gg",Callback=cleanup})
     session:CreateLabel("Right Shift opens/closes the menu. Feature keys are under Settings → Keybinds. Ragebot defaults to RightAlt.")
+    session:CreateLabel("Config autoload leaves ragebot, rapid fire and point-blank movement off. Enable features manually each session.")
     local rateAPI,rageAPI,skinAPI
     local function install(name,callback)
         status:Set("Loading "..name.."…")
@@ -1747,14 +1764,14 @@ local success,startupError=xpcall(function()
             rapidFire=rateAPI and rateAPI:export() or nil,skins=skinAPI and skinAPI:export() or nil,
             keybinds=ui:ExportKeybinds(),appearance=ui:ExportAppearance()}
     end
-    local function prepare(saved)
+    local function prepare(saved,options)
         assert(type(saved)=="table" and saved.format=="SimpleHub" and saved.version==1,"Choose a simple.gg config")
         local commits={}
         local apis={ragebot=rageAPI,rapidFire=rateAPI,skins=skinAPI}
         for _,key in ipairs({"rapidFire","ragebot","skins"})do
             if saved[key]~=nil then
                 local api=assert(apis[key],"Cannot load unavailable feature: "..key)
-                table.insert(commits,api:prepare(saved[key]))
+                table.insert(commits,api:prepare(saved[key],options))
             end
         end
         table.insert(commits,ui:PrepareKeybinds(saved.keybinds))
@@ -1764,7 +1781,7 @@ local success,startupError=xpcall(function()
     installConfigUI(window,ui,store,capture,prepare)
     local loaded,reason=pcall(function()
         local name=store:getAutoload()
-        if name then prepare(store:load(name))()end
+        if name then prepare(store:load(name),{manualCombat=true})()end
     end)
     if not loaded then ui:Notify({Title="Config autoload",Content=tostring(reason),Duration=7})end
     ui:ApplyStartupVisibility()

@@ -10,10 +10,14 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/ryanonthehub/simple.g
 
 Right shift to open :)
 
-- **Ragebot:** restored JewHub gun/melee packets, physical hitbox selection, clear near-target positioning, weapon-slot handling, target filters, player lists, and request diagnostics.
-- **Fire rate:** optional local cooldown multiplier, shared with ragebot timing. Actual firing rate remains subject to the game's server limits.
+- **Ragebot:** restored JewHub gun/melee packets, physical hitbox selection, weapon-slot handling, target filters, player lists, and request diagnostics. Point-blank movement is off by default, and applying the melee preset leaves combat off.
+- **Fire rate:** optional local cooldown multiplier, shared with ragebot timing. Its firing hook is installed only while enabled and removed on disable or unload. Actual firing rate remains subject to the game's server limits.
 - **Skins:** weapon skins, wraps, charms, and finishers where supported by the game's cosmetic schema. Apply a cosmetic, then switch weapons to refresh the model. Changes are local; they do not grant server ownership or purchases.
 ]
 
 
-Saved source presets now load with restored firing settings. To reset old filters, use **Ragebot → Main → Restore ragebot defaults** and save your config. The main status label shows **rage-fix-3**.
+Config autoload restores preferences while leaving ragebot, rapid fire and point-blank movement off. Enable features manually each session. Explicitly loading a config still applies its saved enabled states.
+
+Saved source presets migrate to the restored firing settings. **Ragebot → Main → Restore ragebot defaults** resets old filters and leaves point-blank movement off. The main status label shows **startup-fix-4**.
+
+Compilation and 162 local regression checks pass. Live RIVALS/Opiumware behavior and anticheat compatibility remain unverified; this update does not reverse bans.
