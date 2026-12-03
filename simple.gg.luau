@@ -323,6 +323,7 @@ end
 -- Equipped-item fallback and velocity restoration adapted from the supplied Srilangish source.
 -- Gun aim frames, hit offset, item metadata and quick-shot pacing adapted from Oahtware:
 -- https://github.com/noahwashere-stack/oaht/blob/main/Oahtware.lua
+-- Native reload return values adapted from FakeProducts/Fake-Enhancements/Fake Rivals.lua.
 local function rageItemName(item)
     return item.Name or (item.Info and item.Info.Name)
 end
@@ -333,6 +334,27 @@ local function rageItemObjectID(item)
         if id~=nil then return id end
     end
     return item.ObjectId
+end
+
+local function rageReloadRequest(item, enumValue)
+    if type(item.StartReloading)=="function" then
+        local ok,result=pcall(function()return table.pack(item:StartReloading())end)
+        if not ok then return nil,nil,"Reload failed: "..tostring(result) end
+        if result[1]~=true then return nil,nil,"Weapon declined reload" end
+        local name=result[2]
+        if type(name)~="string" then return nil,nil,"Weapon returned an invalid reload action" end
+        local action=enumValue(name)
+        if action==nil then return nil,nil,"Reload action is unavailable: "..name end
+        local payload={}
+        for index=3,result.n do
+            payload[utf8.char(index-2)]=result[index]
+        end
+        return action,payload
+    end
+    -- Older item interfaces expose no native reload method.
+    local action,kind=enumValue("StartReloading"),enumValue("Reload")
+    if action==nil or kind==nil then return nil,nil,"Reload action is unavailable" end
+    return action,{[utf8.char(1)]=kind,[utf8.char(2)]=kind}
 end
 
 local function parseRagePlayers(text)
@@ -710,7 +732,7 @@ local function installRagebot(window, Rayfield, player)
             local ok,value=pcall(function()return enums:ToEnum(name)end)
             if ok then return value end
         end
-        local actions={light=enumValue("StartShooting"),heavy=enumValue("StartAiming"),reload=enumValue("StartReloading")}
+        local actions={light=enumValue("StartShooting"),heavy=enumValue("StartAiming")}
         assert(actions.light~=nil,"StartShooting is unavailable")
         local animations={light=enumValue("AttackAnimation1") or enumValue("Attack1"),
             heavy=enumValue("HeavyAttackAnimation1") or enumValue("HeavyAttack1")}
@@ -985,15 +1007,19 @@ local function installRagebot(window, Rayfield, player)
                 message="Waiting for reload" nextAttackAt=time+0.05 return
             end
             if not melee and ammo(item,"Ammo")==0 then
+                local reloadStatus
                 if state.autoReload and (ammo(item,"AmmoReserve") or 0)>0 and time-lastReload>=0.75 then
                     local id=rageItemObjectID(item)
-                    local reloadKind=enumValue("Reload")
-                    if id~=nil and actions.reload~=nil and reloadKind~=nil then
-                        useItem:FireServer(id,actions.reload,{[utf8.char(1)]=reloadKind,[utf8.char(2)]=reloadKind},nil)
-                        lastReload=time
+                    lastReload=time
+                    if id~=nil then
+                        local action,payload,reason=rageReloadRequest(item,enumValue)
+                        if action~=nil then useItem:FireServer(id,action,payload,nil)
+                        else reloadStatus=reason end
+                    else
+                        reloadStatus="Equipped item has no ObjectID"
                     end
                 end
-                message="Waiting for gun ammo / reload" nextAttackAt=time+0.1 return
+                message=reloadStatus or "Waiting for gun ammo / reload" nextAttackAt=time+0.1 return
             end
             local plan,reason=makePlan(item,targetPlayer,attackPart(targetPlayer,targetPart),root)
             if not plan then message=reason nextAttackAt=time+0.1 return end
@@ -1040,7 +1066,7 @@ local function installRagebot(window, Rayfield, player)
             if sinceLabel>=0.2 then
                 sinceLabel=0
                 local text=message.." | Point-blank: "..(state.pointBlank and "ON" or "OFF")
-                    .." | LOS: "..(state.wallCheck and "ON" or "OFF").." | oaht-gun-5"
+                    .." | LOS: "..(state.wallCheck and "ON" or "OFF").." | native-reload-6"
                 if text~=lastLabel then lastLabel=text label:Set(text) end
                 local info=string.format("Requests: %d | Completed bursts: %d\nTarget: %s | Next request: %.2fs\n%s",
                     sentCount,burstTotal,targetPlayer and targetPlayer.Name or "none",math.max(0,nextAttackAt-now()),message)
@@ -1066,7 +1092,7 @@ local function installRagebot(window, Rayfield, player)
     function api:getDiagnostics()
         return {status=message,sent=sentCount,acceptedMelee=0,settling=false,holding=false,
             directMelee=directMeleeCount,meleeDispatch="Planned UseItem",pointBlank=state.pointBlank,
-            wallCheck=state.wallCheck,revision="oaht-gun-5",nextAttackAt=nextAttackAt,enabled=state.enabled,target=targetPlayer and targetPlayer.Name or nil,burstCount=burstCount,completedBursts=burstTotal}
+            wallCheck=state.wallCheck,revision="native-reload-6",nextAttackAt=nextAttackAt,enabled=state.enabled,target=targetPlayer and targetPlayer.Name or nil,burstCount=burstCount,completedBursts=burstTotal}
     end
     function api:isActive() return alive and ready and state.enabled and targetPart ~= nil end
     function api:hasShotOverride() return self:isActive() and (shootingItem ~= nil or pendingAttack~=nil) end
